@@ -1,0 +1,41 @@
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: cortex.telemetry.metrics
+  namespace: cortex-system
+  labels:
+    strimzi.io/cluster: cortex-kafka
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 86400000
+    retention.bytes: 268435456
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: cortex.telemetry.spans
+  namespace: cortex-system
+  labels:
+    strimzi.io/cluster: cortex-kafka
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 86400000
+    retention.bytes: 268435456
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: cortex.alerts.system
+  namespace: cortex-system
+  labels:
+    strimzi.io/cluster: cortex-kafka
+spec:
+  partitions: 1
+  replicas: 1
+  config:
+    retention.ms: 604800000
+    retention.bytes: 134217728

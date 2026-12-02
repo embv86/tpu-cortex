@@ -40,9 +40,10 @@ CORTEX — проект открытой AIOps-платформы проакти
 - Политика разрабатываемых DevOps-агентов: чтение выполняется автономно; изменения требуют плана и подтверждения оператора. Удаление namespaces, баз данных и PV/PVC запрещено.
 - Первое демо: сравнение ML-маршрутизации с Round-Robin при деградации одного пода, с нагрузкой k6 и измерением p95/p99.
 
-## Подтверждённое состояние (2026-11-10)
+## Подтверждённое состояние (2026-12-02)
 - Изучены `README.md` и Markdown-документы в `docs/md/`; DOCX и схема зависимостей ещё не изучены.
 - В `backend/` и `ml/` файлов реализации пока не обнаружено. В `infra/k3s/` подготовлены bootstrap.sh, verify.sh, манифесты namespaces/Traefik/smoke и README с инструкциями и критериями приёмки.
+- Подзадача 2.1: в `infra/helm/` подготовлен и развёрнут Strimzi 1.3.1 / Kafka 4.3.2, один KRaft broker/controller, PVC 5 GiB, три топика из ТЗ. `verify-kafka.sh` подтвердил Ready и запись/чтение уникального сообщения; параметры и ограничения — `infra/helm/KAFKA.md`.
 - Локальный стенд развёрнут: WSL2 / Ubuntu-24.04 / systemd, k3s `v1.37.2+k3s1`, узел `cortex-local` Ready, Traefik и namespaces `cortex-system`, `cortex-apps` готовы. `verify.sh` от обычного пользователя завершился кодом 0 / PASS, HTTP ingress проверен через port-forward. Доступ из браузера Windows не проверен.
 - Kubeconfig `~/.kube/cortex-local.yaml`, права 600, контекст `cortex-local`, namespace `cortex-apps`; KUBECONFIG прописан в .profile/.bashrc. Из PowerShell: `wsl -d Ubuntu-24.04 -- bash -lc 'kubectl get nodes'`. Обслуживание Linux: `wsl -d Ubuntu-24.04 -u root`. На проверенном стенде обычная Linux-учётная запись создана без пароля и sudo; bootstrap поддерживает root с `CORTEX_USER`, указывающим существующего пользователя.
 - На проверенном стенде для загрузок образов потребовался HTTP-прокси Windows: WSL mirrored networking/autoProxy и containerd drop-in `/etc/systemd/system/k3s.service.d/cortex-proxy.conf`. Это настройка конкретной станции, а не обязательная зависимость проекта. Скрипт и подробности — `infra/k3s/README.md`; локальный curl запускать с `--noproxy '*'`.
