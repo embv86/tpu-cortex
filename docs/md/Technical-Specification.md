@@ -201,8 +201,8 @@ flowchart TD
 
 ### Спринт 1: Инфраструктурный фундамент и полигон (DevOps + Backend)
 * **DevOps:**
-  * [ ] Развернуть локальный кластер Kubernetes (`k3s`).
-  * [ ] Настроить Helm-чарты: Apache Kafka, Prometheus, Grafana, OpenTelemetry Collector.
+  * [x] Развернуть локальный кластер Kubernetes (`k3s`).
+  * [x] Настроить Helm-чарты: Apache Kafka, Prometheus, Grafana, OpenTelemetry Collector. Локальная приёмка 2026-12-02: [конфигурация, проверки и ограничения](../../infra/helm/README.md).
   * [ ] Настроить GitHub Actions CI для сборки Docker-образов.
 * **Backend:**
   * [ ] Создать каркас микросервисного демо-приложения (`order-service`, `payment-service`) на Spring Boot 3.

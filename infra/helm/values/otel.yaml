@@ -1,0 +1,99 @@
+fullnameOverride: cortex-otel
+mode: deployment
+replicaCount: 1
+image:
+  repository: otel/opentelemetry-collector-contrib
+command:
+  name: otelcol-contrib
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+ports:
+  otlp:
+    enabled: true
+    containerPort: 4317
+    servicePort: 4317
+    hostPort: null
+  otlp-http:
+    enabled: true
+    containerPort: 4318
+    servicePort: 4318
+    hostPort: null
+  jaeger-compact:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  zipkin:
+    enabled: false
+  prometheus:
+    enabled: true
+    containerPort: 8889
+    servicePort: 8889
+    protocol: TCP
+  metrics:
+    enabled: true
+serviceMonitor:
+  enabled: true
+  extraLabels:
+    release: cortex-monitoring
+  metricsEndpoints:
+    - port: prometheus
+      interval: 30s
+    - port: metrics
+      interval: 30s
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+    prometheus: null
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+  processors:
+    memory_limiter:
+      check_interval: 1s
+      limit_mib: 400
+      spike_limit_mib: 100
+    batch:
+      timeout: 1s
+      send_batch_size: 512
+  exporters:
+    debug:
+      verbosity: basic
+    prometheus:
+      endpoint: 0.0.0.0:8889
+    kafka:
+      brokers: [cortex-kafka-kafka-bootstrap.cortex-system.svc.cluster.local:9092]
+      traces:
+        topic: cortex.telemetry.spans
+        encoding: otlp_json
+      producer:
+        required_acks: -1
+      sending_queue:
+        enabled: true
+        queue_size: 1000
+      retry_on_failure:
+        enabled: true
+        max_elapsed_time: 300s
+  service:
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [kafka]
+      metrics:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [prometheus]
+      logs:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [debug]
