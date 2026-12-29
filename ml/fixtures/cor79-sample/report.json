@@ -1,0 +1,149 @@
+{
+  "input_lines": 255,
+  "accepted_events": 251,
+  "invalid_events": 1,
+  "duplicate_events": 1,
+  "conflicting_events": 2,
+  "invalid_records": [
+    {
+      "line": 255,
+      "reason": "invalid HTTP status"
+    }
+  ],
+  "conflicts": [
+    {
+      "event_id": "00000000-0000-0000-0000-000000000002",
+      "first_line": 2,
+      "line": 254
+    }
+  ],
+  "splits": {
+    "train": {
+      "rows": 62,
+      "weight": 270,
+      "skipped_windows": 32,
+      "warmup": 20,
+      "insufficient_history": 2,
+      "incomplete_horizon": 10,
+      "run_ids": [
+        "synthetic-train"
+      ]
+    },
+    "calibration": {
+      "rows": 56,
+      "weight": 280,
+      "skipped_windows": 30,
+      "warmup": 20,
+      "incomplete_horizon": 10,
+      "run_ids": [
+        "synthetic-calibration"
+      ]
+    },
+    "test": {
+      "rows": 64,
+      "weight": 280,
+      "skipped_windows": 30,
+      "warmup": 20,
+      "incomplete_horizon": 10,
+      "run_ids": [
+        "synthetic-test"
+      ]
+    }
+  },
+  "feature_columns": [
+    "short_count",
+    "short_rps",
+    "short_mean_ms",
+    "short_p95_ms",
+    "short_error_rate",
+    "long_count",
+    "long_rps",
+    "long_mean_ms",
+    "long_p95_ms",
+    "long_error_rate",
+    "short_empty"
+  ],
+  "phase_checks": [
+    {
+      "injection": {
+        "run_id": "synthetic-train",
+        "namespace": "cortex-apps",
+        "service": "order-service",
+        "pod_uid": "00000000-0000-0000-0000-000000000001",
+        "start": "2026-12-01T00:00:20+00:00",
+        "end": "2026-12-01T00:00:30+00:00"
+      },
+      "by_pod_uid": {
+        "00000000-0000-0000-0000-000000000001": {
+          "before": {
+            "events": 20,
+            "violations": 0
+          },
+          "during": {
+            "events": 10,
+            "violations": 10
+          },
+          "after": {
+            "events": 12,
+            "violations": 0
+          }
+        },
+        "00000000-0000-0000-0000-000000000002": {
+          "before": {
+            "events": 19,
+            "violations": 0
+          },
+          "during": {
+            "events": 10,
+            "violations": 0
+          },
+          "after": {
+            "events": 12,
+            "violations": 0
+          }
+        }
+      }
+    },
+    {
+      "injection": {
+        "run_id": "synthetic-test",
+        "namespace": "cortex-apps",
+        "service": "order-service",
+        "pod_uid": "00000000-0000-0000-0000-000000000001",
+        "start": "2026-12-03T00:00:20+00:00",
+        "end": "2026-12-03T00:00:30+00:00"
+      },
+      "by_pod_uid": {
+        "00000000-0000-0000-0000-000000000001": {
+          "before": {
+            "events": 20,
+            "violations": 0
+          },
+          "during": {
+            "events": 10,
+            "violations": 10
+          },
+          "after": {
+            "events": 12,
+            "violations": 0
+          }
+        },
+        "00000000-0000-0000-0000-000000000002": {
+          "before": {
+            "events": 20,
+            "violations": 0
+          },
+          "during": {
+            "events": 10,
+            "violations": 0
+          },
+          "after": {
+            "events": 12,
+            "violations": 0
+          }
+        }
+      }
+    }
+  ],
+  "python_version": "3.14.11"
+}

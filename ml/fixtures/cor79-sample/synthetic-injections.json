@@ -1,0 +1,18 @@
+[
+  {
+    "run_id": "synthetic-train",
+    "namespace": "cortex-apps",
+    "service": "order-service",
+    "pod_uid": "00000000-0000-0000-0000-000000000001",
+    "start": "2026-12-01T00:00:20+00:00",
+    "end": "2026-12-01T00:00:30+00:00"
+  },
+  {
+    "run_id": "synthetic-test",
+    "namespace": "cortex-apps",
+    "service": "order-service",
+    "pod_uid": "00000000-0000-0000-0000-000000000001",
+    "start": "2026-12-03T00:00:20+00:00",
+    "end": "2026-12-03T00:00:30+00:00"
+  }
+]
