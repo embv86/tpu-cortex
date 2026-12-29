@@ -1,1 +1,6 @@
-yougile-tasks/
+/.obsidian/
+/.local/
+.kube/
+*.kubeconfig
+infra/helm/.cache/
+infra/helm/__pycache__/
