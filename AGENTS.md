@@ -42,7 +42,7 @@ CORTEX — проект открытой AIOps-платформы проакти
 
 ## Подтверждённое состояние (2026-12-02)
 - Изучены `README.md` и Markdown-документы в `docs/md/`; DOCX и схема зависимостей ещё не изучены.
-- В `backend/` и `ml/` файлов реализации пока не обнаружено. В `infra/k3s/` подготовлены bootstrap.sh, verify.sh, манифесты namespaces/Traefik/smoke и README с инструкциями и критериями приёмки.
+- Для ML подтверждены проверки Ollama (COR-55) и расчёт окон на синтетических событиях (COR-80). Результаты и зависимости для COR-79 — в [журнале ML](ml/WORKPROCESS.md), свежие контракты — в `origin/main`.
 - COR-51 закрыта: Qdrant v1.16.3 развёрнут в `cortex-system` с PVC `local-path` 1 GiB. Вставка и поиск проверены по REST и gRPC, Dashboard открыт в Edge через port-forward. Подробности — в [журнале ML](ml/WORKPROCESS.md).
 - Подзадача 2.1: в `infra/helm/` подготовлен и развёрнут Strimzi 1.3.1 / Kafka 4.3.2, один KRaft broker/controller, PVC 5 GiB, три топика из ТЗ. `verify-kafka.sh` подтвердил Ready и запись/чтение уникального сообщения; параметры и ограничения — `infra/helm/KAFKA.md`.
 - Подзадача 2.2: развёрнут kube-prometheus-stack 94.4.0, Prometheus/Grafana с PVC 5/1 GiB. `verify-monitoring.sh` подтвердил workloads, default Prometheus Data Source Grafana, метрики ноды и CPU/памяти подов; страница входа Grafana открыта в браузере Windows. Для WSL node-exporter использует `mountPropagation: None`; детали — `infra/helm/MONITORING.md`.
