@@ -23,8 +23,8 @@ if ! command -v k3s >/dev/null; then
   installer=$(mktemp)
   trap 'rm -f -- "$installer"' EXIT
   curl --fail --silent --show-error --location https://get.k3s.io -o "$installer"
-  # Pin an exact version with K3S_VERSION; stable is used on the first install otherwise.
-  "${elevate[@]}" env INSTALL_K3S_CHANNEL=stable INSTALL_K3S_VERSION="${K3S_VERSION:-}" \
+  # Install the selected profile on a new host. Existing installations are preserved.
+  "${elevate[@]}" env INSTALL_K3S_CHANNEL=stable INSTALL_K3S_VERSION="${K3S_VERSION:-v1.37.4+k3s1}" \
     INSTALL_K3S_EXEC='server --node-name cortex-local --write-kubeconfig-mode 600' \
     sh "$installer"
 fi

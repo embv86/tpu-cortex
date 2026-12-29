@@ -4,7 +4,8 @@ helm_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$helm_dir/versions.env"
 export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/cortex-local.yaml}"
 HELM="${HELM:-helm}"
-command -v "$HELM" >/dev/null || { echo 'Install Helm 3 or set HELM to its executable.' >&2; exit 1; }
+helm_cache_dir="${CORTEX_HELM_CACHE_DIR:-$helm_dir/.cache}"
+command -v "$HELM" >/dev/null || { echo 'Install Helm or set HELM to its executable.' >&2; exit 1; }
 check_cluster() {
   [[ $(kubectl config current-context) == cortex-local ]] || {
     echo 'Expected context cortex-local; refusing another cluster.' >&2; exit 1;
@@ -14,7 +15,7 @@ check_cluster() {
   kubectl get storageclass local-path >/dev/null
 }
 prepare_charts() {
-  mkdir -p "$helm_dir/.cache/charts"
+  mkdir -p "$helm_cache_dir/charts"
   case "$1" in
     kafka)
       repository=strimzi; repo_url=https://strimzi.io/charts/
@@ -32,9 +33,9 @@ prepare_charts() {
   esac
   "$HELM" repo add "$repository" "$repo_url" --force-update
   "$HELM" repo update "$repository"
-  "$HELM" pull "$repository/$chart" --version "$version" -d "$helm_dir/.cache/charts"
-  archive="$helm_dir/.cache/charts/$archive_name-$version.tgz"
+  "$HELM" pull "$repository/$chart" --version "$version" -d "$helm_cache_dir/charts"
+  archive="$helm_cache_dir/charts/$archive_name-$version.tgz"
   "$HELM" lint "$archive" -f "$helm_dir/values/$values.yaml"
   "$HELM" template "$release" "$archive" --namespace cortex-system \
-    --include-crds -f "$helm_dir/values/$values.yaml" > "$helm_dir/.cache/$values-rendered.yaml"
+    --include-crds -f "$helm_dir/values/$values.yaml" > "$helm_cache_dir/$values-rendered.yaml"
 }

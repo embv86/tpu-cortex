@@ -11,6 +11,8 @@ spec:
   config:
     retention.ms: 86400000
     retention.bytes: 268435456
+    segment.bytes: 16777216
+    segment.ms: 300000
 ---
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaTopic
@@ -25,6 +27,8 @@ spec:
   config:
     retention.ms: 86400000
     retention.bytes: 268435456
+    segment.bytes: 16777216
+    segment.ms: 300000
 ---
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaTopic
@@ -39,3 +43,5 @@ spec:
   config:
     retention.ms: 604800000
     retention.bytes: 134217728
+    segment.bytes: 16777216
+    segment.ms: 300000

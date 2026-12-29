@@ -37,9 +37,11 @@ shared/slave. Новые вложенные mount после запуска expo
 ## Установка
 
 Команды выполнять в Ubuntu/WSL из корня репозитория. Требуются `kubectl`,
-Helm 3, `curl` и Python 3 (для приёмки). Helm установить по
+Helm `4.3.3` для нового профиля, `curl` и Python 3 (для приёмки). Helm установить по
 [официальной инструкции](https://helm.sh/docs/intro/install/), проверив SHA256.
 Системная установка необязательна: можно передать `HELM=/absolute/path/to/helm`.
+Для проекта на диске Windows из WSL задать `CORTEX_HELM_CACHE_DIR="$HOME/.cache/cortex-helm"`,
+чтобы Helm сохранял архивы и рендеры на файловой системе Linux.
 Kubeconfig и настройки прокси остаются вне Git.
 
 ```bash
@@ -126,8 +128,9 @@ kubectl -n cortex-system get secret cortex-monitoring-grafana -o jsonpath='{.dat
 
 `verify.sh` проверяет готовность Kafka/топиков, Prometheus, Grafana и Collector;
 создаёт временные port-forward (14318, 19090, 13000), отправляет OTLP HTTP
-traces/metrics/logs и gRPC-трейс через Job `telemetrygen`, проверяет значение 42
-в Prometheus и читает оба трейса из Kafka. HTTP-трейс имеет уникальный trace ID.
+traces/metrics/logs и gRPC-трейс через Job `telemetrygen`, проверяет свежий
+образец метрики со значением 42 и меткой `smoke_run_id` текущего прогона,
+читает оба трейса из Kafka и выводит их trace ID.
 Образ gRPC-генератора `telemetrygen:v0.165.1` закреплён по SHA256;
 его версия независима от версии Collector. Имя Job используется как уникальное
 `service.name`, чтобы проверка не принимала старый gRPC-трейс за новый.
@@ -138,7 +141,8 @@ Job удаляется TTL-контроллером через 10 минут; po
 OTLP_PORT=24318 PROM_PORT=29090 GRAFANA_PORT=23000 bash infra/helm/verify.sh
 ```
 
-Приёмка не является нагрузочным тестом и не подтверждает KPI ML-маршрутизации.
+Приёмка проверяет инфраструктуру. KPI ML-маршрутизации измеряются в сценарии Демо 1.
+Результаты повторной проверки и статус нового профиля записаны в [протоколе COR-134](../COR-134-Verification.md).
 
 ```bash
 helm list -n cortex-system

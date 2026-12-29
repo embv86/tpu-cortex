@@ -1,7 +1,7 @@
 # Kafka: подзадача 2.1
 
 Предварительно подготовить [локальный k3s](../k3s/README.md).
-В Ubuntu/WSL нужны Helm 3 и kubectl, контекст `cortex-local`, StorageClass `local-path`.
+В Ubuntu/WSL нужны Helm и kubectl, контекст `cortex-local`, StorageClass `local-path`.
 Helm можно указать через `HELM=/absolute/path/to/helm`.
 
 ```bash
@@ -22,6 +22,10 @@ Bootstrap: `cortex-kafka-kafka-bootstrap.cortex-system.svc.cluster.local:9092`.
 | cortex.telemetry.metrics | 3 | 24 ч | 256 MiB |
 | cortex.telemetry.spans | 3 | 24 ч | 256 MiB |
 | cortex.alerts.system | 1 | 7 дней | 128 MiB |
+
+Для каждого топика настроены `segment.bytes=16777216` (16 MiB) и
+`segment.ms=300000` (5 минут). Kafka открывает новый сегмент при записи
+после достижения предела размера или возраста активного сегмента.
 
 Replication factor — 1. Автосоздание топиков отключено. Повторный запуск применяет
 те же настройки; `deleteClaim: false` сохраняет Kafka PVC при удалении CR.

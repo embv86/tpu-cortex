@@ -58,8 +58,7 @@ timeout 60s kubectl -n cortex-system exec "$broker" -c kafka -- \
 consumer_status=$?
 set -e
 # The console consumer normally exits nonzero after its idle timeout.
-if ! grep -Fq "$(cat "$TRACE_ID_FILE")" "$work_dir/spans.jsonl" || \
-   ! grep -Fq "${job##*/}" "$work_dir/spans.jsonl"; then
+if ! python3 "$helm_dir/smoke.py" --kafka-traces "$work_dir/spans.jsonl" "$TRACE_ID_FILE" "${job##*/}"; then
   cat "$work_dir/consumer.log" >&2
   echo "FAIL: HTTP/gRPC spans not found in Kafka (consumer exit $consumer_status)." >&2
   exit 1
