@@ -3,14 +3,19 @@ package ru.tpu.cortex.gateway;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import io.netty.channel.ConnectTimeoutException;
 import io.netty.handler.timeout.ReadTimeoutException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.cloud.gateway.config.HttpClientProperties;
 import org.springframework.cloud.gateway.config.HttpClientCustomizer;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.NettyRoutingFilter;
 import org.springframework.cloud.gateway.filter.NettyWriteResponseFilter;
 import org.springframework.cloud.gateway.filter.RouteToRequestUrlFilter;
+import org.springframework.cloud.gateway.filter.headers.HttpHeadersFilter;
 import org.springframework.cloud.gateway.route.RouteLocator;
 import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder;
 import org.springframework.context.annotation.Bean;
@@ -22,6 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClient;
 
 import static org.springframework.cloud.gateway.support.ServerWebExchangeUtils.GATEWAY_REQUEST_URL_ATTR;
 
@@ -32,12 +38,12 @@ class OrderGatewayRoute {
     private static final byte[] NO_ENDPOINT = "{\"reason\":\"no_ready_endpoint\"}".getBytes(StandardCharsets.UTF_8);
 
     @Bean
-    RouteLocator orderRoute(RouteLocatorBuilder routes, OrderReplicaSelector selector) {
+    RouteLocator orderRoute(RouteLocatorBuilder routes, OrderReplicaSelector selector, OrderAttemptRecorder telemetry) {
         return routes.routes()
                 .route("orders", route -> route.path("/api/v1/orders").and().method(HttpMethod.POST)
                         .filters(filters -> filters
                                 .filter(this::trackReservation, NettyWriteResponseFilter.WRITE_RESPONSE_FILTER_ORDER - 1)
-                                .filter((exchange, chain) -> forward(exchange, chain, selector),
+                                .filter((exchange, chain) -> forward(exchange, chain, selector, telemetry),
                                         RouteToRequestUrlFilter.ROUTE_TO_URL_FILTER_ORDER + 1))
                         // The second filter replaces this origin before Netty opens a connection.
                         .uri("http://localhost"))
@@ -49,24 +55,37 @@ class OrderGatewayRoute {
         return client -> client.disableRetry(true).followRedirect(false);
     }
 
+    @Bean
+    NettyRoutingFilter nettyRoutingFilter(HttpClient client, ObjectProvider<List<HttpHeadersFilter>> headerFilters,
+                                         HttpClientProperties properties) {
+        return new OrderTelemetryRoutingFilter(client, headerFilters, properties);
+    }
+
     private Mono<Void> trackReservation(ServerWebExchange exchange, GatewayFilterChain chain) {
         // Keep the reservation until Netty has finished writing the response, including cancellation.
         return Mono.using(RequestReservation::new,
-                request -> chain.filter(exchange).contextWrite(context -> context.put(RequestReservation.class, request)),
+                request -> chain.filter(exchange)
+                        .doOnSuccess(ignored -> request.finish("cancelled"))
+                        .doOnError(error -> request.finish(OrderAttemptRecorder.errorKind(error)))
+                        .doOnCancel(() -> request.finish("cancelled"))
+                        .contextWrite(context -> context.put(RequestReservation.class, request)),
                 RequestReservation::close);
     }
 
-    private Mono<Void> forward(ServerWebExchange exchange, GatewayFilterChain chain, OrderReplicaSelector selector) {
+    private Mono<Void> forward(ServerWebExchange exchange, GatewayFilterChain chain,
+                               OrderReplicaSelector selector, OrderAttemptRecorder telemetry) {
         return Mono.deferContextual(context -> {
             var request = context.<RequestReservation>get(RequestReservation.class);
-            var replica = request.reserve(selector);
-            if (replica == null) {
+            var selection = request.reserve(selector);
+            if (selection == null) {
+                telemetry.rejected();
                 var response = exchange.getResponse();
                 response.setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
                 response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
                 return response.writeWith(Mono.just(response.bufferFactory().wrap(NO_ENDPOINT)));
             }
 
+            var replica = selection.replica();
             var upstream = UriComponentsBuilder.fromUri(exchange.getRequiredAttribute(GATEWAY_REQUEST_URL_ATTR))
                     .host(replica.origin().getHost())
                     .port(replica.origin().getPort())
@@ -77,7 +96,15 @@ class OrderGatewayRoute {
                 exchange.getResponse().getHeaders().set(SELECTED_POD, replica.uid());
                 return Mono.empty();
             });
-            var sanitized = exchange.getRequest().mutate().headers(headers -> headers.remove(SELECTED_POD)).build();
+            var attempt = request.begin(telemetry, exchange.getRequest().getHeaders().getFirst("traceparent"));
+            if (attempt == null) {
+                return Mono.empty();
+            }
+            exchange.getAttributes().put(OrderTelemetryRoutingFilter.ATTEMPT_ATTRIBUTE, attempt);
+            var sanitized = exchange.getRequest().mutate().headers(headers -> {
+                headers.remove(SELECTED_POD);
+                headers.set("traceparent", attempt.traceparent());
+            }).build();
             return chain.filter(exchange.mutate().request(sanitized).build())
                     .onErrorMap(ConnectTimeoutException.class, error ->
                             new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "Order connection timed out", error))
@@ -94,12 +121,29 @@ class OrderGatewayRoute {
         private boolean closed;
         private OrderReplicaSelector.Reservation reservation;
 
-        synchronized OrderReplica reserve(OrderReplicaSelector selector) {
+        private OrderAttemptRecorder.Attempt attempt;
+
+        synchronized OrderReplicaSelector.Reservation reserve(OrderReplicaSelector selector) {
             if (closed) {
                 return null;
             }
             reservation = selector.reserve();
-            return reservation == null ? null : reservation.replica();
+            return reservation;
+        }
+
+        synchronized OrderAttemptRecorder.Attempt begin(OrderAttemptRecorder telemetry, String traceparent) {
+            if (closed) {
+                return null;
+            }
+            attempt = telemetry.start(reservation, traceparent);
+            return attempt;
+        }
+
+        synchronized void finish(String error) {
+            closed = true;
+            if (attempt != null) {
+                attempt.finish(error);
+            }
         }
 
         @Override

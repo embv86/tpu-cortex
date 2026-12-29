@@ -25,6 +25,7 @@ class OrderReplicaSelector {
             return null;
         }
 
+        var selectedBy = mode;
         var selected = mode == GatewayProperties.Mode.RR
                 ? roundRobin(snapshot.replicas()) : leastRequest(snapshot.replicas());
         var latest = discovery.snapshot();
@@ -33,9 +34,10 @@ class OrderReplicaSelector {
                 return null;
             }
             selected = roundRobin(latest.replicas());
+            selectedBy = GatewayProperties.Mode.RR;
         }
         inFlight.merge(selected.uid(), 1, Integer::sum);
-        return new Reservation(selected);
+        return new Reservation(selected, selectedBy);
     }
 
     private OrderReplica roundRobin(List<OrderReplica> replicas) {
@@ -70,12 +72,19 @@ class OrderReplicaSelector {
     final class Reservation implements AutoCloseable {
         private final OrderReplica replica;
 
-        private Reservation(OrderReplica replica) {
+        private final GatewayProperties.Mode selectedBy;
+
+        private Reservation(OrderReplica replica, GatewayProperties.Mode selectedBy) {
             this.replica = replica;
+            this.selectedBy = selectedBy;
         }
 
         OrderReplica replica() {
             return replica;
+        }
+
+        GatewayProperties.Mode selectedBy() {
+            return selectedBy;
         }
 
         @Override

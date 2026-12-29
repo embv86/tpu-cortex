@@ -67,7 +67,10 @@ class OrderReplicaSelectorTest {
         var selector = new OrderReplicaSelector(discovery,
                 new GatewayProperties(GatewayProperties.Mode.LEAST_REQUEST, List.of()));
 
-        assertThat(choose(selector)).isEqualTo(b);
+        try (var reservation = selector.reserve()) {
+            assertThat(reservation.replica()).isEqualTo(b);
+            assertThat(reservation.selectedBy()).isEqualTo(GatewayProperties.Mode.RR);
+        }
     }
 
     private OrderReplica choose(OrderReplicaSelector selector) {
