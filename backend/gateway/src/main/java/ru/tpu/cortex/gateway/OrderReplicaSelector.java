@@ -1,0 +1,86 @@
+package ru.tpu.cortex.gateway;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
+
+import org.springframework.stereotype.Component;
+
+@Component
+class OrderReplicaSelector {
+    private final OrderReplicaDiscovery discovery;
+    private final GatewayProperties.Mode mode;
+    private final Map<String, Integer> inFlight = new HashMap<>();
+    private long nextRoundRobin;
+
+    OrderReplicaSelector(OrderReplicaDiscovery discovery, GatewayProperties properties) {
+        this.discovery = discovery;
+        mode = properties.mode();
+    }
+
+    synchronized Reservation reserve() {
+        var snapshot = discovery.snapshot();
+        if (snapshot.replicas().isEmpty()) {
+            return null;
+        }
+
+        var selected = mode == GatewayProperties.Mode.RR
+                ? roundRobin(snapshot.replicas()) : leastRequest(snapshot.replicas());
+        var latest = discovery.snapshot();
+        if (snapshot.generation() != latest.generation()) {
+            if (latest.replicas().isEmpty()) {
+                return null;
+            }
+            selected = roundRobin(latest.replicas());
+        }
+        inFlight.merge(selected.uid(), 1, Integer::sum);
+        return new Reservation(selected);
+    }
+
+    private OrderReplica roundRobin(List<OrderReplica> replicas) {
+        return replicas.get(Math.floorMod(nextRoundRobin++, replicas.size()));
+    }
+
+    private OrderReplica leastRequest(List<OrderReplica> replicas) {
+        if (replicas.size() == 1) {
+            return replicas.getFirst();
+        }
+        var random = ThreadLocalRandom.current();
+        int first = random.nextInt(replicas.size());
+        int second = random.nextInt(replicas.size() - 1);
+        if (second >= first) {
+            second++;
+        }
+        // The first candidate of each pair is random, including when their load ties.
+        var a = replicas.get(first);
+        var b = replicas.get(second);
+        return inFlight.getOrDefault(a.uid(), 0) <= inFlight.getOrDefault(b.uid(), 0) ? a : b;
+    }
+
+    private synchronized void release(String uid) {
+        int remaining = inFlight.get(uid) - 1;
+        if (remaining == 0) {
+            inFlight.remove(uid);
+        } else {
+            inFlight.put(uid, remaining);
+        }
+    }
+
+    final class Reservation implements AutoCloseable {
+        private final OrderReplica replica;
+
+        private Reservation(OrderReplica replica) {
+            this.replica = replica;
+        }
+
+        OrderReplica replica() {
+            return replica;
+        }
+
+        @Override
+        public void close() {
+            release(replica.uid());
+        }
+    }
+}
