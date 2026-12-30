@@ -1,6 +1,6 @@
 # COR-38. CI и сборка контейнеров
 
-[Workflow](../../.github/workflows/ci.yml) запускается на push и pull request. Он работает с содержимым проверяемого коммита. Выбор Java 21, Maven 3.9.x и CPython 3.13 основан на `docs/md/Stack.md` из `main`.
+[Workflow](../../.github/workflows/ci.yml) запускается на push и pull request. Он работает с содержимым проверяемого коммита. CI использует Java 21, Maven 3.9.16 и CPython 3.13 согласно `docs/md/Stack.md` из `main`.
 
 ## Проверки и подключение сервисов
 

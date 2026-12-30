@@ -30,6 +30,18 @@ jobs:
           cache: ${{ hashFiles('backend/pom.xml') != '' && 'maven' || '' }}
           cache-dependency-path: 'backend/**/pom.xml'
 
+      - name: Set up Maven 3.9.16
+        run: |
+          version=3.9.16
+          archive="apache-maven-$version-bin.tar.gz"
+          url="https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/$version/$archive"
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --retry 3 "$url" -o "$archive"
+          checksum=$(curl --fail --silent --show-error --retry 3 "$url.sha512")
+          printf '%s  %s\n' "$checksum" "$archive" | sha512sum -c -
+          tar -xzf "$archive"
+          echo "$RUNNER_TEMP/apache-maven-$version/bin" >> "$GITHUB_PATH"
+
       - name: Tool versions
         run: |
           mkdir -p ci-results

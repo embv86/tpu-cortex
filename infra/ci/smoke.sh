@@ -21,7 +21,8 @@ kind version
 deployments=()
 declare -A image_by_service
 while IFS= read -r image; do
-    docker image inspect --format '{{.Id}} {{join .RepoTags ", "}}' "$image"
+    image_id=$(docker image inspect --format '{{.Id}}' "$image")
+    printf '%s %s\n' "$image_id" "$image"
     kind load docker-image --name cortex-ci "$image"
     service="${image##*/}"
     service="${service%:*}"
