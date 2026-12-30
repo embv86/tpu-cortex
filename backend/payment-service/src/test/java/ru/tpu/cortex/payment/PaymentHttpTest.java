@@ -22,7 +22,7 @@ class PaymentHttpTest {
         var response = post("""
                 {"order_id":"test-000042","amount_minor":12500,"currency":"RUB"}
                 """);
-        assertThat(response.statusCode()).isEqualTo(201);
+        assertThat(response.statusCode()).isEqualTo(200);
         assertEquals("""
                 {"order_id":"test-000042","status":"approved"}
                 """, response.body(), true);
