@@ -1,5 +1,10 @@
+/.obsidian/
+/.local/
 yougile-tasks/
 .kube/
 *.kubeconfig
 infra/helm/.cache/
 infra/helm/__pycache__/
+
+/.ci-build/
+/ci-results/
