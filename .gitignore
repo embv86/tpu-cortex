@@ -4,3 +4,6 @@
 *.kubeconfig
 infra/helm/.cache/
 infra/helm/__pycache__/
+
+/.ci-build/
+/ci-results/
