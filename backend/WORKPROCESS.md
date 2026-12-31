@@ -145,3 +145,40 @@ Gateway формирует одно событие на попытку к выб
 3. На выделенном тестовом стенде вместе с DevOps остановить брокер и продолжить отправлять заказы до насыщения очереди. Проверить клиентские результаты, глубину очереди и счётчики потерь. После восстановления брокера подтвердить чтение новых событий и сверить пропуски. Сохранить трассу счётчиков до сбоя, во время сбоя и после него.
 4. Для одинаковой нагрузки измерить полное время заказа и отдельно накладные расходы фильтра Gateway при доступной и остановленной Kafka. Сохранить RPS, p95/p99 и ошибки, версии и параметры, контрольный прогон без изменений COR-60 и результаты профилирования фильтра с COR-60.
 5. Передать ML для COR-79 исходную UTF-8 выгрузку с ключами, `run_id`, набор UID кандидатов и счётчики потерь. После проверки брокера и сверки с ML закрыть COR-60.
+
+### Сверка стенда и артефактов · 31.12.2026
+
+**Целевой стенд.** [Отчёт COR-134](https://github.com/embv86/tpu-cortex/blob/0589bc464b9f69961c8b6e7783a5ea434bd57c01/infra/COR-134-Verification.md) подтверждает рабочий профиль Ubuntu-24.04, контекст `cortex-local`, k3s `v1.37.2+k3s1`, приложение в `cortex-apps` и Kafka 4.3.2. Bootstrap внутри кластера — `cortex-kafka-kafka-bootstrap.cortex-system.svc.cluster.local:9092`. Выделенный профиль `Cortex-Demo1` с k3s `v1.37.4+k3s1` после приёмки остановлен. В карточке COR-134 отмечены все три критерия. Сверена актуальная [процедура COR-60 → COR-79](https://github.com/embv86/tpu-cortex/blob/a361500a6f80020dbd951dda7d77e83005dff222/docs/md/COR-60-COR-79-Verification.md).
+
+**Фактический доступ Backend.** Из рабочей среды виден один дистрибутив WSL `Ubuntu` с одноимённым контекстом `cortex-local`, k3s `v1.37.4+k3s1` и активным `cortex-apps`. API `/readyz` вернул `ok`. В `cortex-apps` найден только ingress-smoke, а в `cortex-system` — Qdrant без готового пода. Bootstrap Service вернул `NotFound`, тип `Kafka` отсутствует в API. Эти признаки расходятся с обеими установками из отчёта COR-134. Для кластерной проверки нужен доступ к подтверждённой установке или выполнение протокола на стороне DevOps.
+
+**Образы COR-38.** [Успешный GitHub Actions 52696722233](https://github.com/embv86/tpu-cortex/actions/runs/52696722233) выполнил тесты, smoke в kind и публикацию в GHCR для `a361500a6f80020dbd951dda7d77e83005dff222`. Манифесты и OCI-метки ревизии проверены анонимным чтением из GHCR. Все три образа предназначены для `linux/amd64`, тег каждого — полный SHA этого коммита.
+
+| Образ | Digest GHCR |
+| --- | --- |
+| `ghcr.io/embv86/tpu-cortex/order-service` | `sha256:001ede0f722c9f1518fe1ea8046731f6458d76a813c42e49dc47a120b7aa6d4f` |
+| `ghcr.io/embv86/tpu-cortex/payment-service` | `sha256:d25ec93b9ab9fe3e3ac9bc13bdad286de2c1e6ffc94259f013fa4b45e4128885` |
+| `ghcr.io/embv86/tpu-cortex/gateway` | `sha256:ede27afbaa7e5c34fc4916ff9887fd2d60ff9b2a20c0931b874d3cbf5c4f42a1` |
+
+Дерево Order, Payment и манифеста совпадает между `a361500` и Backend `93d83d1`. Образ Gateway из этого CI собран до COR-60. Workflow публикует проверенные образы в GHCR при push в `main`. Для кластерной приёмки подготовлен отдельный локальный TAR Gateway с COR-60. Maven выполнил 20 тестов Gateway, Jib собрал `linux/amd64` от UID 10001. Проверены тег `cortex/gateway:93d83d1c498b675dcd43b28d13c48acf8ac7ea16`, OCI-метка ревизии и наличие `RequestCompleted.class` в архиве.
+
+- Архив — `backend/gateway/target/jib-image.tar`. SHA-256 файла — `65691183de8abdcfe51317e3b3893246ca32c21bac29dcb1a25210ab2b412d51`. Digest образа Jib — `sha256:1cfdd1dcd17ce71671fcc3bd17a96cf4464bf27355d722e05d56fef43e451867`.
+- Команда воспроизведения из worktree на исходном коммите приложения `93d83d1`:
+
+```powershell
+$sha = '93d83d1c498b675dcd43b28d13c48acf8ac7ea16'
+$base = 'eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b'
+mvn -B -ntp -f backend/pom.xml -pl gateway verify com.google.cloud.tools:jib-maven-plugin:3.5.4:buildTar `
+  "-Djib.from.image=$base" "-Djib.to.image=cortex/gateway:$sha" `
+  '-Djib.container.mainClass=ru.tpu.cortex.gateway.GatewayApplication' `
+  '-Djib.container.user=10001:10001' "-Djib.container.labels=org.opencontainers.image.revision=$sha"
+```
+
+#### Для передачи DevOps
+
+- Дать доступ к подтверждённому кластеру с Kafka, указав целевой kubeconfig или способ подключения. Для приёмки нужны чтение Deployment, Pod, Service и EndpointSlice в `cortex-apps`, port-forward к приложениям и возможность читать топик Kafka с ключами и метаданными партиций. Если доступ остаётся у DevOps, согласовать совместную сессию и вывод этих проверок.
+- Согласовать развёртывание Order и Payment из GHCR по проверенным digest и доставку Gateway с COR-60. Возможны импорт подготовленного TAR в containerd на нужных узлах или образ GHCR, собранный CI после попадания COR-60 в `main`. Для предварительного прогона телеметрии задать статические IP готовых Order и записать снимки Ready UID. Кластерный list/watch EndpointSlice относится к COR-29.
+- Согласовать выделенный стенд, окно и исполнителя для контролируемых 5xx, таймаута и отказа Kafka. Сохранить результаты штатного прогона и восстановления с одинаковым профилем нагрузки. Для COR-46 и COR-42 подтвердить отдельно 3+1 Ready, UID каждого Order, пробы и экспорт метрик.
+- Снять start/end offsets по каждой партиции до и после контрольного прогона и опустошения очереди. Ограничить чтение этими диапазонами, сверить `run_id`, ключи, UID, `event_id`, ответы и счётчики. Передать ML `events.jsonl` и отдельно топик, диапазоны partition/offset, UTC-границы прогона и полноты, историю Ready UID и счётчики завершений и потерь.
+
+**Статус.** COR-46, COR-42, COR-60 и COR-64 ожидают проверок на подтверждённом стенде. Кластерный `events.jsonl` пока отсутствует, передача и сверка ML ожидают чтения из Kafka.
