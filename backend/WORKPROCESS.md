@@ -229,3 +229,35 @@ foreach ($module in 'order-service', 'payment-service') {
 При запуске тестовых контейнеров для каждого сервиса задать `JAVA_TOOL_OPTIONS=-javaagent:/opt/otel/opentelemetry-javaagent.jar`, своё `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` и `OTEL_EXPORTER_OTLP_ENDPOINT=http://<адрес-cortex-otel>:4318`. Для трасс и логов использованы `OTEL_TRACES_EXPORTER=otlp`, `OTEL_LOGS_EXPORTER=otlp` и `OTEL_METRICS_EXPORTER=none`. Уровень DEBUG включён только для пакета приложения. Корреляция stdout — через `LOGGING_PATTERN_LEVEL=%5p trace_id=%X{trace_id:-} span_id=%X{span_id:-}`. Обработчики пишут только фиксированные сообщения об успешной оплате.
 
 В исходной ветке Backend при завершении COR-47 прошли 28 тестов, включая тесты COR-60. Протокол `acceptance.json`, записи Kafka и структура проверенных спанов находятся в `.local/cor47-stand/COR-47-evidence.zip` в общем рабочем каталоге.
+
+## COR-29 / COR-31 / COR-69 · EndpointSlice и кластерный прогон
+
+Backend синхронизирован с `origin/main` на `72f0ada` merge-коммитом `f5df78e`. Конфликты в AGENTS и двух Backend-журналах сведены с сохранением подтверждённых результатов. COR-60 `93d83d1` входит в историю и присутствует в собранном Gateway.
+
+- Gateway использует namespaced list/watch EndpointSlice для `order-service`. В снимок попадают только готовые, незавершающиеся Pod с UID и HTTP-портом. Дубликаты по UID подавляются. После разрыва watch идёт новый list, публикация снимка атомарна. Запросы читают снимок локально. Манифест выделяет отдельный ServiceAccount с правами list/watch только на EndpointSlice своего namespace.
+- На k3s `v1.37.4+k3s1`, в тестовом `cortex-cor60-check`, оба режима прошли смену 3 → 2 → 3. У каждого ответа совпали `X-Cortex-Selected-Pod`, `order_pod_uid` и UID готового пода. При нуле подов получен 503 `no_ready_endpoint`. После снятия прав с тестовой роли тот же ответ зафиксирован через 32,6 с от снятия прав, с учётом завершения текущего watch и интервала опроса. Ровная граница 30 с от последнего подтверждения проверена тестовыми часами. После возврата прав список восстановился без перезапуска Gateway.
+- Фактический образ `cortex/gateway:cor31`, digest `sha256:8940a50920d8b297ab2ddf375cb0ef26516cd82df84999416d6e475d6f3ceaf0`, исходная ревизия `473d96366aef19fb6c1eeb8b34a903ea5988d838`. В TAR проверены `RequestCompleted.class` и `KubernetesOrderDiscovery.class`. Из Kafka 4.3.2 прочитан `RequestCompleted` тестового заказа. Сверены ключ, trace ID, UID, статус и номера offset/partition. Отправка Kafka проходит на отдельном отправителе.
+- Адрес проверенного сервиса — `http://cortex-gateway.cortex-cor60-check.svc.cluster.local:8080`. Для локального доступа `kubectl -n cortex-cor60-check port-forward svc/cortex-gateway 8080:8080`. Образ импортирован локально. В целевом манифесте `backend/k8s/gateway.yaml` используется `cortex-apps`. Для другой установки согласовать registry или импорт Jib TAR и Kubernetes Bootstrap Kafka.
+
+Замер k6 2.4.0 сделан при трёх Ready Order, `constant-arrival-rate` 100 запросов/с, по 10 с на режим, 24 начальных и до 60 VU, таймаут 5 с. Один POST на итерацию. В JSON сохранены длительности, статусы и UID. Повторный расчёт по JSON подтвердил число запросов и множество UID. Проверка через локальный port-forward относится к пробному прогону COR-69.
+
+| Режим и run_id | Запросы | RPS | p95, мс | p99, мс | Ошибки | Dropped |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| RR · `cor29-6a2623f31-rr` | 1000 | 99,99 | 11,32 | 13,52 | 0 | 0 |
+| Least Request · `cor29-6a2623f31-least_request` | 1001 | 100,03 | 9,93 | 13,07 | 0 | 0 |
+
+Для повторения из корня worktree задать для одного прогона `GATEWAY_MODE=rr` или `least_request`, включить `TELEMETRY_KAFKA_ENABLED=true`, заполнить `KAFKA_BOOTSTRAP_SERVERS` и уникальный `CORTEX_RUN_ID`, дождаться rollout. В `READY_UIDS` передать UID готовых Order через запятую. Пример для уже настроенного RR через port-forward:
+
+```powershell
+k6 run --out json=rr-samples.jsonl -e GATEWAY_URL=http://127.0.0.1:8080 `
+  -e RUN_ID=<тот-же-run-id> -e PHASE=rr -e READY_UIDS=<uid1,uid2,uid3> `
+  -e RPS=100 -e DURATION=10s -e SUMMARY=rr-summary.json backend/k6/orders.js
+```
+
+Результаты в `.local/sprint2-stand/COR-29-COR-69-evidence.zip`. Образ для импорта — `.local/sprint2-stand/jib-image.tar`.
+
+## COR-65 · Circuit Breaker фонового скоринга
+
+На локальном HTTP-двойнике проверен `MlCircuitBreaker` на Reactor Resilience4j. Успех между ошибками сбрасывает последовательность, три подряд открывают автомат. При OPEN запросы к модели пропускаются, текущий выбор в режиме `ml` использует RR с `fallback_reason=circuit_open`. Через 5 с стартует один пробный пакет, параллельный запрос пропускается. Повторный 503 снова открывает автомат, следующий успешный пробный ответ закрывает его. Покрыты таймаут 10 мс и повреждённый JSON. Подключение планировщика, валидация состава пакета и выбор по весам относятся к COR-94.
+
+Локальный Maven verify прошёл 33 теста. Повторный прогон EndpointSlice и Circuit Breaker после добавления проверки повреждённого JSON прошёл 5 тестов.
