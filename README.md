@@ -20,7 +20,7 @@
 
 ```text
 .
-├── backend/            # Родительский Maven POM, будущие API-шлюз и демо-сервисы
+├── backend/            # Родительский Maven POM, API-шлюз и демо-сервисы
 ├── ml/                 # Зависимости для скоринга, замеры Ollama и будущие ML-компоненты
 ├── infra/              # Манифесты k3s, настройки Helm, мониторинг и проверки стенда
 └── docs/               # Проектная документация и материалы ВКР (Obsidian Vault)
@@ -34,7 +34,7 @@
 
 - **Backend** — Java 21, Maven, Spring Boot 4.2.1, Spring Cloud 2026.0.1, Gateway Server WebFlux 5.1.1, Spring Kafka 4.2.1 и Resilience4j.
 - **ML / AI** — Python 3.13 и scikit-learn 1.9.1 для маршрутизации. Для анализа телеметрии запланированы Qdrant и Ollama. Модели Qwen 3.5 4B и BGE-M3 уже проверены по отдельности.
-- **Инфраструктура и наблюдаемость** — k3s, Helm, Strimzi 1.3.1, Apache Kafka 4.3.2, Prometheus, Grafana и OpenTelemetry. Для новых установок выбраны k3s v1.37.4+k3s1 и Helm 4.3.3. Этот профиль предстоит принять на стенде.
+- **Инфраструктура и наблюдаемость** — k3s, Helm, Strimzi 1.3.1, Apache Kafka 4.3.2, Prometheus, Grafana и OpenTelemetry. Для новых установок выбраны k3s v1.37.4+k3s1 и Helm 4.3.3. Этот профиль прошёл [приёмку на выделенном стенде](infra/COR-134-Verification.md).
 - **Тестирование и нагрузка** — JUnit Jupiter 6.1.3, Testcontainers 2.0.5, k6 2.4.0 и управляемая деградация тестовых реплик.
 
 [Матрица версий](docs/md/Stack.md) · [k3s в WSL2](infra/k3s/README.md) · [Развёртывание через Helm](infra/helm/README.md) · [Документация](docs/README.md)
