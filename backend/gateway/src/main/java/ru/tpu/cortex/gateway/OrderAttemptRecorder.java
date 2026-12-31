@@ -9,11 +9,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import io.netty.channel.ConnectTimeoutException;
 import io.netty.handler.timeout.ReadTimeoutException;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,9 +34,11 @@ class OrderAttemptRecorder {
     private final List<RequestCompletedSink> sinks;
     private final Counter noEndpoint;
     private final Counter completed;
+    private final Timer filterWork;
 
     OrderAttemptRecorder(@Value("${cortex.telemetry.run-id}") String runId,
                          @Value("${cortex.telemetry.namespace}") String namespace,
+                         @Value("${cortex.telemetry.measure-filter-work:false}") boolean measureFilterWork,
                          GatewayProperties gateway, OrderCompletionWindows windows,
                          List<RequestCompletedSink> sinks, MeterRegistry meters) {
         if (runId.isBlank() || namespace.isBlank()) {
@@ -45,6 +50,9 @@ class OrderAttemptRecorder {
         this.windows = windows;
         this.sinks = sinks;
         completed = meters.counter("cortex.gateway.telemetry.completed");
+        filterWork = measureFilterWork ? Timer.builder("cortex.gateway.telemetry.filter.work")
+                .description("Synchronous telemetry work per dispatched Order attempt, excluding network waits")
+                .publishPercentiles(0.95, 0.99).register(meters) : null;
         noEndpoint = meters.counter("cortex.gateway.orders.rejected", "reason", "no_ready_endpoint");
     }
 
@@ -53,8 +61,11 @@ class OrderAttemptRecorder {
     }
 
     Attempt start(OrderReplicaSelector.Reservation selection, String traceparent) {
+        long measurement = filterWork == null ? 0 : System.nanoTime();
         var trace = Trace.from(traceparent);
-        return new Attempt(selection.replica().uid(), selection.selectedBy().name().toLowerCase(Locale.ROOT), trace);
+        var attempt = new Attempt(selection.replica().uid(), selection.selectedBy().name().toLowerCase(Locale.ROOT), trace);
+        attempt.addWork(measurement);
+        return attempt;
     }
 
     final class Attempt {
@@ -62,6 +73,7 @@ class OrderAttemptRecorder {
         private final String uid;
         private final String selectedBy;
         private final Trace trace;
+        private final AtomicLong workNanos = filterWork == null ? null : new AtomicLong();
         private Double ttfb;
         private Integer status;
         private boolean finished;
@@ -76,19 +88,34 @@ class OrderAttemptRecorder {
             return trace.parent();
         }
 
+        long startMeasuringWork() {
+            return workNanos == null ? 0 : System.nanoTime();
+        }
+
+        void addWork(long start) {
+            if (workNanos != null) {
+                workNanos.addAndGet(System.nanoTime() - start);
+            }
+        }
+
         synchronized void firstByte() {
+            long measurement = startMeasuringWork();
             if (!finished && ttfb == null) {
                 ttfb = elapsedMs();
+                addWork(measurement);
             }
         }
 
         synchronized void headers(int status) {
+            long measurement = startMeasuringWork();
             if (!finished) {
                 this.status = status;
+                addWork(measurement);
             }
         }
 
         void finish(String error) {
+            long measurement = startMeasuringWork();
             RequestCompleted event;
             synchronized (this) {
                 if (finished) {
@@ -102,6 +129,10 @@ class OrderAttemptRecorder {
             windows.record(event);
             completed.increment();
             sinks.forEach(sink -> sink.offer(event));
+            if (filterWork != null) {
+                addWork(measurement);
+                filterWork.record(workNanos.get(), TimeUnit.NANOSECONDS);
+            }
         }
 
         private double elapsedMs() {

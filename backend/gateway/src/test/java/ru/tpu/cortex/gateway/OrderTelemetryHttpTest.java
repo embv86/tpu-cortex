@@ -38,7 +38,7 @@ import org.springframework.context.annotation.Import;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "cortex.telemetry.run-id=cor60-http", "spring.cloud.gateway.server.webflux.httpclient.response-timeout=650ms"
+        "cortex.telemetry.measure-filter-work=true", "cortex.telemetry.run-id=cor60-http", "spring.cloud.gateway.server.webflux.httpclient.response-timeout=650ms"
 })
 @Import(OrderTelemetryHttpTest.CaptureConfiguration.class)
 class OrderTelemetryHttpTest {
@@ -70,6 +70,8 @@ class OrderTelemetryHttpTest {
 
     @Test
     void recordsOneEventPerHttp5xxAndPreservesTraceAndSelectedUid() throws Exception {
+        var timing = meters.timer("cortex.gateway.telemetry.filter.work");
+        long priorCount = timing.count();
         var forwarded = new AtomicReference<String>();
         serve("order-5xx", exchange -> {
             try (exchange) {
@@ -95,6 +97,8 @@ class OrderTelemetryHttpTest {
         assertThat(event.error()).isNull();
         assertThat(event.ttfbMs()).isBetween(0.0, event.durationMs());
         assertThat(event.failed()).isTrue();
+        assertThat(timing.count()).isEqualTo(priorCount + 1);
+        assertThat(timing.totalTime(TimeUnit.NANOSECONDS)).isPositive();
         assertNoMoreEvents();
     }
 

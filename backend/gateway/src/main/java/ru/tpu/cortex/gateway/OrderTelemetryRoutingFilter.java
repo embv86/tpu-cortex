@@ -34,6 +34,7 @@ final class OrderTelemetryRoutingFilter extends NettyRoutingFilter {
             return client;
         }
         return client.doOnRequest((request, connection) -> {
+            long measurement = attempt.startMeasuringWork();
             var pipeline = connection.channel().pipeline();
             // Remove observers left on a reused connection after an incomplete exchange.
             if (pipeline.get(FIRST_BYTE) != null) {
@@ -53,6 +54,7 @@ final class OrderTelemetryRoutingFilter extends NettyRoutingFilter {
                 }
             });
             pipeline.addAfter(NettyPipeline.HttpCodec, RESPONSE, new DecodedResponse(attempt));
+            attempt.addWork(measurement);
         });
     }
 
