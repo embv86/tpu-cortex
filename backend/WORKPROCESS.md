@@ -204,3 +204,28 @@ mvn -B -ntp -f backend/pom.xml -pl gateway verify com.google.cloud.tools:jib-mav
 Клиентская нагрузка подавалась с постоянной целевой частотой по HTTP через port-forward. Каждый замер фильтра охватывает 48 попыток. При повторном отключении Kafka тест с таймером учёл 44 пропуска очереди и 4 ошибки отправки из 48. Эти цифры описывают локальный короткий прогон.
 
 Пакет для ML — `.local/cor60-stand/COR-60-to-COR-79.zip` в общем рабочем каталоге. Внутри `events.jsonl` (UTF-8), `metadata.json` с run_id, ключами, partition/offset, UTC-границами и полнотой, снимками готовых UID и счётчиками, а также отчёты ML, готовности приложений и измерений. Интервалы чтения сохранены как `[start_inclusive, end_exclusive)` по каждой партиции.
+
+## COR-47 · OpenTelemetry Order → Payment
+
+**Доступ.** В доступном локальном k3s `v1.37.4+k3s1`, контекст `cortex-local`, исходный Collector из `cortex-system` отсутствовал. Для проверки развернул отдельный `cortex-otel` в `cortex-cor60-check`, Collector contrib `0.166.0`, digest `sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f`. Health и `POST /v1/traces` по OTLP HTTP ответили 200. Трейсы шли в `cortex.telemetry.spans` отдельной Kafka 4.3.2, логи — в `debug`-экспортёр Collector. Агент запускался в отдельных Deployment `order-cor47` и `payment-cor47`.
+
+| Карточка | Проверка и результат |
+| --- | --- |
+| COR-48 | В оба тестовых образа Jib включён [OpenTelemetry Java Agent 2.34.0](https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/tag/v2.34.0). SHA-256 JAR проверен при скачивании и внутри обоих образов — `da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d`. Оба приложения с агентом Ready |
+| COR-49 | Подтверждён OTLP HTTP/protobuf на порту 4318. В Kafka прочитан OTLP JSON с отдельными `service.name=order-service` и `service.name=payment-service`. Позиции записей — partition 0 / offset 0 и partition 1 / offset 1 |
+| COR-50 | Реальный POST в Order вернул 200 / `paid`. Для `trace_id=c1d03fe99f1445668c79c8427c9aa93c` подтверждены `parentSpanId` по цепочке Order SERVER `f36f3f13c21af43a` → Order CLIENT `85c3814f9837718d` → Payment SERVER `e23ccea516cc67ca`. Order SERVER унаследовал входной span ID. В stdout обоих сервисов `trace_id` и `span_id` совпали с их SERVER-спанами. Маркер тестового заказа в логах и выгруженных трейсах отсутствует |
+
+Для новых тестовых образов JAR агента размещается в `opt/otel/opentelemetry-javaagent.jar` внутри временной папки `image-root`. Из корня worktree проверить Maven и собрать по одному модулю за вызов Jib.
+
+```powershell
+mvn -f backend/pom.xml verify
+$agentRoot = (Resolve-Path '<подготовленная-папка-image-root>').Path
+foreach ($module in 'order-service', 'payment-service') {
+    mvn -f backend/pom.xml -pl $module -Pdemo-images com.google.cloud.tools:jib-maven-plugin:3.5.4:buildTar `
+      "-Djib.extraDirectories.paths=$agentRoot" "-Djib.to.image=cortex/${module}:cor47-agent-2.34.0"
+}
+```
+
+При запуске тестовых контейнеров для каждого сервиса задать `JAVA_TOOL_OPTIONS=-javaagent:/opt/otel/opentelemetry-javaagent.jar`, своё `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` и `OTEL_EXPORTER_OTLP_ENDPOINT=http://<адрес-cortex-otel>:4318`. Для трасс и логов использованы `OTEL_TRACES_EXPORTER=otlp`, `OTEL_LOGS_EXPORTER=otlp` и `OTEL_METRICS_EXPORTER=none`. Уровень DEBUG включён только для пакета приложения. Корреляция stdout — через `LOGGING_PATTERN_LEVEL=%5p trace_id=%X{trace_id:-} span_id=%X{span_id:-}`. Обработчики пишут только фиксированные сообщения об успешной оплате.
+
+`mvn -f backend/pom.xml verify` прошёл 28 тестов. Протокол `acceptance.json`, записи Kafka и структура проверенных спанов находятся в `.local/cor47-stand/COR-47-evidence.zip` в общем рабочем каталоге.
