@@ -17,6 +17,6 @@ Backend проверял приложения и сквозную трассир
 
 ## Старт второго спринта
 
-- **Backend.** Локальный Gateway с RR и Least Request уже в `main`. Для COR-29 остаются EndpointSlice и кластерная проверка. COR-60 принята на отдельном k3s. Код телеметрии и протокол пока в ветке Backend. [Результаты COR-60 и приёмка](https://github.com/embv86/tpu-cortex/blob/78a7eb5/backend/WORKPROCESS.md)
+- **Backend.** COR-29, COR-60 и COR-65 приняты. В `main` вошли Gateway с EndpointSlice, телеметрия и Circuit Breaker. [Журнал Backend](../../backend/WORKPROCESS.md) · [Инструкция COR-74](COR-74-DevOps-Runbook.md)
 - **DevOps.** Подготовить прогоны k6 по COR-69 и панели Grafana по COR-74. После согласования сценария COR-104 передать фактический журнал деградации с UTC-интервалами и UID.
 - **ML.** COR-80 и локальная часть COR-79 находятся в `ml-development`. На первой выгрузке из Kafka приняты 62 события, расчёт окон совпал с Backend на 15 тактах. Для завершения COR-79 нужны прогоны с непрерывным покрытием, история Ready UID и журнал COR-104. Обучение COR-84 начинается после приёмки выборок. [Порядок проверок COR-60 → COR-79](COR-60-COR-79-Verification.md)
