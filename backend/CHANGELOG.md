@@ -1,5 +1,10 @@
 # Изменения Backend
 
+## 2026-12-31
+
+- COR-42 и COR-46. Подтверждены три готовые реплики Order и одна Payment в k3s, UID всех Order и проверки Actuator.
+- COR-47. Добавлены фиксированные DEBUG-сообщения для корреляции логов. Подтверждена цепочка Order → Payment с Java Agent и Collector, трейсы прочитаны из Kafka.
+
 ## 2026-12-29
 
 - COR-43. Добавлены Maven-модули Order и Payment на Java 21 и Spring Boot 4.2.1.

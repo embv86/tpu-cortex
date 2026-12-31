@@ -7,11 +7,11 @@
 | Карточка | Реализация и проверка | Осталось |
 | --- | --- | --- |
 | COR-43 | Оба исполняемых JAR собраны на Temurin 21.0.13.1 и Maven 3.9.16. `mvn -f backend/pom.xml verify` прошёл, 8 HTTP-тестов | — |
-| COR-44 | Payment вернул 200 и `approved`. Order вернул 200, `paid` и `local-smoke-order`. При обращении через Order счётчик POST реального Payment вырос с 1 до 2. Тесты с HTTP-заглушкой подтвердили один вызов и передачу `traceparent` при успехе, 503, перенаправлении, неверном ID ответа и таймаутах до заголовков и при чтении тела. Отключение запущенного Payment дало 502 | Сверка UID с `metadata.uid` трёх подов в рамках COR-46 |
+| COR-44 | Payment вернул 200 и `approved`. Order вернул 200, `paid` и `local-smoke-order`. При обращении через Order счётчик POST реального Payment вырос с 1 до 2. Тесты с HTTP-заглушкой подтвердили один вызов и передачу `traceparent` при успехе, 503, перенаправлении, неверном ID ответа и таймаутах до заголовков и при чтении тела. Отключение запущенного Payment дало 502 | — |
 | COR-45 | На обоих запущенных JAR readiness и liveness вернули 200 / `UP`, `/actuator/prometheus` вернул `jvm_memory_used_bytes` | — |
-| COR-46 | Профиль `demo-images` собрал два `jib-image.tar` для Linux/amd64. K3s принял четыре объекта через `kubectl apply --dry-run=server`, включая Downward API для `ORDER_POD_UID` | После готовности стенда по COR-134 импортировать образы, проверить rollout 3+1, UID трёх реплик и endpoints Actuator в кластере |
+| COR-46 | Профиль `demo-images` собрал два `jib-image.tar` для Linux/amd64. В локальном k3s подтверждены три Ready-реплики Order и одна Payment. UID каждого Order совпал с `metadata.uid`. Пробы и метрики JVM работали на всех четырёх подах | — |
 
-На предыдущей проверке узел `cortex-local` ответил `Ready` на k3s `v1.37.4+k3s1`. Подтверждения готовности стенда в COR-134 пока нет. COR-46 и COR-42 открыты до кластерной приёмки. COR-47 ожидает подтверждения доступности Collector.
+COR-42 и COR-46 закрыты по приёмке в отдельном локальном k3s `v1.37.4+k3s1` от 31.12.2026. Order и Payment развернули в `cortex-apps`. Общий стенд DevOps проверялся отдельно в COR-134. [Протокол кластерной приёмки Backend](https://github.com/embv86/tpu-cortex/blob/78a7eb5/backend/WORKPROCESS.md).
 
 Order использует Apache HttpClient 5 без повторов и перенаправлений. `PAYMENT_TIMEOUT` по умолчанию равен `3000ms` и применяется к ожиданию соединения из пула, подключению и чтению. Пропущенные обязательные поля дают 400. Kubernetes передаёт UID в `ORDER_POD_UID` через `metadata.uid`. Для локального запуска значение задаётся явно.
 
@@ -118,3 +118,28 @@ $result = Invoke-WebRequest http://127.0.0.1:8080/api/v1/orders -Method Post -Co
 $result.Headers['X-Cortex-Selected-Pod']
 $result.Content
 ```
+
+## COR-47 · OpenTelemetry Order → Payment
+
+**Доступ.** В доступном локальном k3s `v1.37.4+k3s1`, контекст `cortex-local`, исходный Collector из `cortex-system` отсутствовал. Для проверки развернул отдельный `cortex-otel` в `cortex-cor60-check`, Collector contrib `0.166.0`, digest `sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f`. Health и `POST /v1/traces` по OTLP HTTP ответили 200. Трейсы шли в `cortex.telemetry.spans` отдельной Kafka 4.3.2, логи — в `debug`-экспортёр Collector. Агент запускался в отдельных Deployment `order-cor47` и `payment-cor47`.
+
+| Карточка | Проверка и результат |
+| --- | --- |
+| COR-48 | В оба тестовых образа Jib включён [OpenTelemetry Java Agent 2.34.0](https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/tag/v2.34.0). SHA-256 JAR проверен при скачивании и внутри обоих образов — `da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d`. Оба приложения с агентом Ready |
+| COR-49 | Подтверждён OTLP HTTP/protobuf на порту 4318. В Kafka прочитан OTLP JSON с отдельными `service.name=order-service` и `service.name=payment-service`. Позиции записей — partition 0 / offset 0 и partition 1 / offset 1 |
+| COR-50 | Реальный POST в Order вернул 200 / `paid`. Для `trace_id=c1d03fe99f1445668c79c8427c9aa93c` подтверждены `parentSpanId` по цепочке Order SERVER `f36f3f13c21af43a` → Order CLIENT `85c3814f9837718d` → Payment SERVER `e23ccea516cc67ca`. Order SERVER унаследовал входной span ID. В stdout обоих сервисов `trace_id` и `span_id` совпали с их SERVER-спанами. Маркер тестового заказа в логах и выгруженных трейсах отсутствует |
+
+Для новых тестовых образов JAR агента размещается в `opt/otel/opentelemetry-javaagent.jar` внутри временной папки `image-root`. Из корня worktree проверить Maven и собрать по одному модулю за вызов Jib.
+
+```powershell
+mvn -f backend/pom.xml verify
+$agentRoot = (Resolve-Path '<подготовленная-папка-image-root>').Path
+foreach ($module in 'order-service', 'payment-service') {
+    mvn -f backend/pom.xml -pl $module -Pdemo-images com.google.cloud.tools:jib-maven-plugin:3.5.4:buildTar `
+      "-Djib.extraDirectories.paths=$agentRoot" "-Djib.to.image=cortex/${module}:cor47-agent-2.34.0"
+}
+```
+
+При запуске тестовых контейнеров для каждого сервиса задать `JAVA_TOOL_OPTIONS=-javaagent:/opt/otel/opentelemetry-javaagent.jar`, своё `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` и `OTEL_EXPORTER_OTLP_ENDPOINT=http://<адрес-cortex-otel>:4318`. Для трасс и логов использованы `OTEL_TRACES_EXPORTER=otlp`, `OTEL_LOGS_EXPORTER=otlp` и `OTEL_METRICS_EXPORTER=none`. Уровень DEBUG включён только для пакета приложения. Корреляция stdout — через `LOGGING_PATTERN_LEVEL=%5p trace_id=%X{trace_id:-} span_id=%X{span_id:-}`. Обработчики пишут только фиксированные сообщения об успешной оплате.
+
+В исходной ветке Backend при завершении COR-47 прошли 28 тестов, включая тесты COR-60. Протокол `acceptance.json`, записи Kafka и структура проверенных спанов находятся в `.local/cor47-stand/COR-47-evidence.zip` в общем рабочем каталоге.
