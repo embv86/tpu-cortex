@@ -63,7 +63,7 @@ class OrderAttemptRecorder {
     Attempt start(OrderReplicaSelector.Reservation selection, String traceparent) {
         long measurement = filterWork == null ? 0 : System.nanoTime();
         var trace = Trace.from(traceparent);
-        var attempt = new Attempt(selection.replica().uid(), selection.selectedBy().name().toLowerCase(Locale.ROOT), trace);
+        var attempt = new Attempt(selection.replica().uid(), selection.selectedBy().name().toLowerCase(Locale.ROOT), selection.fallbackReason(), trace);
         attempt.addWork(measurement);
         return attempt;
     }
@@ -72,15 +72,17 @@ class OrderAttemptRecorder {
         private final long started = System.nanoTime();
         private final String uid;
         private final String selectedBy;
+        private final String fallbackReason;
         private final Trace trace;
         private final AtomicLong workNanos = filterWork == null ? null : new AtomicLong();
         private Double ttfb;
         private Integer status;
         private boolean finished;
 
-        private Attempt(String uid, String selectedBy, Trace trace) {
+        private Attempt(String uid, String selectedBy, String fallbackReason, Trace trace) {
             this.uid = uid;
             this.selectedBy = selectedBy;
+            this.fallbackReason = fallbackReason;
             this.trace = trace;
         }
 
@@ -124,7 +126,7 @@ class OrderAttemptRecorder {
                 finished = true;
                 event = new RequestCompleted(1, "RequestCompleted", UUID.randomUUID().toString(), runId,
                         Instant.now(), trace.id(), namespace, "order-service", uid, "POST /api/v1/orders",
-                        mode, selectedBy, null, ttfb, elapsedMs(), status, error);
+                        mode, selectedBy, fallbackReason, ttfb, elapsedMs(), status, error);
             }
             windows.record(event);
             completed.increment();

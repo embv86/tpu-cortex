@@ -11,10 +11,17 @@ import org.springframework.stereotype.Component;
 class OrderReplicaSelector {
     private final OrderReplicaDiscovery discovery;
     private final GatewayProperties.Mode mode;
+    private final MlCircuitBreaker mlCircuit;
     private final Map<String, Integer> inFlight = new HashMap<>();
     private long nextRoundRobin;
 
     OrderReplicaSelector(OrderReplicaDiscovery discovery, GatewayProperties properties) {
+        this(discovery, properties, new MlCircuitBreaker());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    OrderReplicaSelector(OrderReplicaDiscovery discovery, GatewayProperties properties, MlCircuitBreaker mlCircuit) {
+        this.mlCircuit = mlCircuit;
         this.discovery = discovery;
         mode = properties.mode();
     }
@@ -25,8 +32,8 @@ class OrderReplicaSelector {
             return null;
         }
 
-        var selectedBy = mode;
-        var selected = mode == GatewayProperties.Mode.RR
+        var selectedBy = mode == GatewayProperties.Mode.ML ? GatewayProperties.Mode.RR : mode;
+        var selected = selectedBy == GatewayProperties.Mode.RR
                 ? roundRobin(snapshot.replicas()) : leastRequest(snapshot.replicas());
         var latest = discovery.snapshot();
         if (snapshot.generation() != latest.generation()) {
@@ -37,7 +44,7 @@ class OrderReplicaSelector {
             selectedBy = GatewayProperties.Mode.RR;
         }
         inFlight.merge(selected.uid(), 1, Integer::sum);
-        return new Reservation(selected, selectedBy);
+        return new Reservation(selected, selectedBy, mode == GatewayProperties.Mode.ML ? mlCircuit.fallbackReason() : null);
     }
 
     private OrderReplica roundRobin(List<OrderReplica> replicas) {
@@ -74,7 +81,10 @@ class OrderReplicaSelector {
 
         private final GatewayProperties.Mode selectedBy;
 
-        private Reservation(OrderReplica replica, GatewayProperties.Mode selectedBy) {
+        private final String fallbackReason;
+
+        private Reservation(OrderReplica replica, GatewayProperties.Mode selectedBy, String fallbackReason) {
+            this.fallbackReason = fallbackReason;
             this.replica = replica;
             this.selectedBy = selectedBy;
         }
@@ -85,6 +95,10 @@ class OrderReplicaSelector {
 
         GatewayProperties.Mode selectedBy() {
             return selectedBy;
+        }
+
+        String fallbackReason() {
+            return fallbackReason;
         }
 
         @Override

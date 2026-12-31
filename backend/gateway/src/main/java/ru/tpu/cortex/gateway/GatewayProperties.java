@@ -11,6 +11,6 @@ record GatewayProperties(Mode mode, List<OrderReplica> replicas) {
     }
 
     enum Mode {
-        RR, LEAST_REQUEST
+        RR, LEAST_REQUEST, ML
     }
 }
