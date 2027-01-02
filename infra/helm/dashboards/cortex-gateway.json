@@ -1,0 +1,577 @@
+{
+  "id": null,
+  "uid": "cortex-gateway-cor74",
+  "title": "CORTEX · Gateway и Kafka",
+  "tags": [
+    "cortex",
+    "cor-74"
+  ],
+  "schemaVersion": 39,
+  "version": 1,
+  "timezone": "utc",
+  "editable": true,
+  "refresh": "",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "prometheus",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "options": [],
+        "refresh": 1
+      },
+      {
+        "name": "mode",
+        "label": "Режим Gateway",
+        "type": "custom",
+        "query": "rr,least_request,ml",
+        "options": [],
+        "includeAll": true,
+        "allValue": ".+",
+        "current": {
+          "text": "Все",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "annotations": {
+    "list": [
+      {
+        "name": "Фазы эксперимента",
+        "type": "dashboard",
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": false,
+        "iconColor": "rgba(255, 171, 0, 1)",
+        "builtIn": 1,
+        "target": {
+          "type": "dashboard",
+          "limit": 100,
+          "matchAny": false,
+          "tags": []
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Интервал эксперимента",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Выберите режим и абсолютный интервал UTC. Отметьте фактические границы деградации и восстановления аннотациями с `run_id`. Для интервалов короче 30 с импортируйте дашборд из выгрузки k6. Пропуски на графиках означают отсутствие наблюдений."
+      }
+    },
+    {
+      "id": 2,
+      "title": "HTTP-запросы к Gateway",
+      "description": "POST /api/v1/orders. Частота завершения HTTP-запросов, включая отказы шлюза до выбора пода.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "noValue": "Нет данных",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum((rate(http_server_requests_seconds_count{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\",uri=~\"/api/v1/orders|UNKNOWN\",method=\"POST\"}[$__rate_interval]) and on (namespace, service, instance) (up{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\"} == 1)))",
+          "legendFormat": "HTTP",
+          "range": true,
+          "instant": false,
+          "interval": "30s"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "HTTP-коды Gateway",
+      "description": "POST /api/v1/orders, ответ клиенту по HTTP-статусу. Транспортные ошибки клиента сверяйте по k6.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "noValue": "Нет данных",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (status) ((rate(http_server_requests_seconds_count{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\",uri=~\"/api/v1/orders|UNKNOWN\",method=\"POST\"}[$__rate_interval]) and on (namespace, service, instance) (up{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\"} == 1)))",
+          "legendFormat": "{{status}}",
+          "range": true,
+          "instant": false,
+          "interval": "30s"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Задержка HTTP на Gateway · p50 / p95 / p99",
+      "description": "Серверная HTTP-гистограмма Gateway. Квантили вычисляются после суммирования бакетов по экземплярам. Для клиентской задержки используйте наблюдения k6.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Нет данных",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) ((rate(http_server_requests_seconds_bucket{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\",uri=~\"/api/v1/orders|UNKNOWN\",method=\"POST\"}[$__rate_interval]) and on (namespace, service, instance) (up{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\"} == 1))))",
+          "legendFormat": "p50",
+          "range": true,
+          "instant": false,
+          "interval": "30s"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) ((rate(http_server_requests_seconds_bucket{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\",uri=~\"/api/v1/orders|UNKNOWN\",method=\"POST\"}[$__rate_interval]) and on (namespace, service, instance) (up{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\"} == 1))))",
+          "legendFormat": "p95",
+          "range": true,
+          "instant": false,
+          "interval": "30s"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) ((rate(http_server_requests_seconds_bucket{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\",uri=~\"/api/v1/orders|UNKNOWN\",method=\"POST\"}[$__rate_interval]) and on (namespace, service, instance) (up{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\"} == 1))))",
+          "legendFormat": "p99",
+          "range": true,
+          "instant": false,
+          "interval": "30s"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Доли запросов по репликам",
+      "type": "text",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Откройте дашборд из выгрузки COR‑69. Доли вычисляются по `selected_uid` k6. `unmatched` показывает ответы без подтверждённого UID."
+      }
+    },
+    {
+      "id": 6,
+      "title": "Попытки к Order и отказы до выбора",
+      "description": "Два счётчика с разными точками учёта. Значения по причинам отказа выводятся отдельно.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "noValue": "Нет данных",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum((rate(cortex_gateway_telemetry_completed_total{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\"}[$__rate_interval]) and on (namespace, service, instance) (up{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\"} == 1)))",
+          "legendFormat": "Завершённые попытки к Order/с",
+          "range": true,
+          "instant": false,
+          "interval": "30s"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (reason) ((rate(cortex_gateway_orders_rejected_total{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\"}[$__rate_interval]) and on (namespace, service, instance) (up{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\"} == 1)))",
+          "legendFormat": "{{reason}}",
+          "range": true,
+          "instant": false,
+          "interval": "30s"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Сбор метрик Gateway",
+      "description": "1 — scrape выполнен, 0 — ошибка scrape. Пустой график — цели выбранного режима отсутствуют.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "Нет данных",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "up{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\"}",
+          "legendFormat": "{{pod}}",
+          "range": true,
+          "instant": false,
+          "interval": "30s"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Очередь событий Gateway",
+      "description": "Глубина очереди на каждом Gateway при включённой отправке в Kafka.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Нет данных",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "cortex_gateway_telemetry_queue_depth{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\"} and on (namespace, service, instance) (up{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\"} == 1)",
+          "legendFormat": "{{pod}}",
+          "range": true,
+          "instant": false,
+          "interval": "30s"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Потери телеметрии по причинам",
+      "description": "Частота потерь для каждого Gateway. queue_full — переполнение очереди, send_failed — ошибка фоновой доставки.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "noValue": "Нет данных",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "(rate(cortex_gateway_telemetry_lost_total{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\"}[$__rate_interval]) and on (namespace, service, instance) (up{namespace=\"cortex-apps\",service=\"cortex-gateway\",mode=~\"${mode:regex}\"} == 1))",
+          "legendFormat": "{{reason}} · {{pod}}",
+          "range": true,
+          "instant": false,
+          "interval": "30s"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Отставание потребителей Kafka",
+      "description": "Число записей до конца партиций, сумма по группе. Требуется Kafka Exporter и наблюдаемая группа для cortex.telemetry.metrics. Оценка задержки в секундах требует времени обработки события потребителем. Режим Gateway на этот источник не влияет.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Нет данных",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (consumergroup) (kafka_consumergroup_lag{topic=\"cortex.telemetry.metrics\",consumergroup!=\"\"} >= 0)",
+          "legendFormat": "{{consumergroup}}",
+          "range": true,
+          "instant": false,
+          "interval": "30s"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Возраст снимка ML",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 8,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Нет источника в текущей ревизии. COR‑94 должен предоставить наблюдаемую метрику возраста последнего валидного снимка."
+      }
+    },
+    {
+      "id": 12,
+      "title": "Причины перехода на RR",
+      "type": "text",
+      "gridPos": {
+        "x": 8,
+        "y": 44,
+        "w": 8,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Доступны в `fallback_reason` событий RequestCompleted для режима `ml`. Откройте дашборд из выгрузки событий. Интеграция проверяется в COR‑94/COR‑99."
+      }
+    },
+    {
+      "id": 13,
+      "title": "Состояние Circuit Breaker",
+      "type": "text",
+      "gridPos": {
+        "x": 16,
+        "y": 44,
+        "w": 8,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "COR‑65 проверен на HTTP-заглушке. Текущий Gateway не экспортирует состояние автомата. Для панели требуются метрика или события переходов COR‑94/COR‑99."
+      }
+    }
+  ]
+}
